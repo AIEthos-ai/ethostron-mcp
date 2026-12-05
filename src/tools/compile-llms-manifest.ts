@@ -65,6 +65,9 @@ function scoreRoutePriority(route: string): number {
   return 10;
 }
 
+const INTERNAL_SEGMENT_REGEX =
+  /^(?:admin|dashboard|login|signup|auth|callback|reset|debug|maintenance|mailmerge|connect|onboarding|brand-assets|report-template)$/i;
+
 function appFileToRoute(relFromApp: string): string | null {
   const posix = relFromApp.replace(/\\/g, "/");
   if (!/(?:^|\/)page\.(?:tsx|jsx|ts|js|mdx|md)$/i.test(posix)) return null;
@@ -73,7 +76,7 @@ function appFileToRoute(relFromApp: string): string | null {
   const segments = dir
     .split("/")
     .filter((s) => Boolean(s) && !(s.startsWith("(") && s.endsWith(")")) && !s.startsWith("_"));
-  if (segments.some((s) => /admin|dashboard|login|signup|auth|callback|reset/i.test(s))) {
+  if (segments.some((s) => INTERNAL_SEGMENT_REGEX.test(s))) {
     return null;
   }
   return segments.length ? `/${segments.join("/")}` : "/";
@@ -85,7 +88,7 @@ function pagesFileToRoute(relFromPages: string): string | null {
   if (/^(?:api\/|_app\.|_document\.|_error\.|404\.|500\.)/i.test(posix)) return null;
   const noExt = posix.replace(/\.(?:tsx|jsx|ts|js|mdx|md|astro)$/i, "").replace(/(?:^|\/)index$/i, "");
   const segments = noExt.split("/").filter(Boolean);
-  if (segments.some((s) => /admin|dashboard|login|signup|auth/i.test(s))) return null;
+  if (segments.some((s) => INTERNAL_SEGMENT_REGEX.test(s))) return null;
   return segments.length ? `/${segments.join("/")}` : "/";
 }
 
@@ -114,20 +117,36 @@ async function walkFiles(dir: string, maxFiles = 600): Promise<string[]> {
   return results;
 }
 
-function extractTitleHint(content: string, route: string): string {
-  const h1 = content.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
-  if (h1) {
-    const clean = h1[1].replace(/<[^>]+>/g, "").replace(/\{[^}]*\}/g, "").replace(/\s+/g, " ").trim();
-    if (clean && clean.length >= 3 && clean.length <= 90) return clean;
-  }
-  const metaTitle = content.match(/title\s*:\s*['"`]([^'"`]+)['"`]/);
-  if (metaTitle?.[1]) return metaTitle[1].trim();
+const ACRONYMS = new Set(["ai", "geo", "llm", "llms", "mcp", "api", "seo", "ieee", "nist", "rmf"]);
+
+function humanizeSlug(route: string): string {
   if (route === "/") return "Home & Overview";
   return route
     .split("/")
     .filter(Boolean)
-    .map((s) => s.replace(/[-_]/g, " "))
-    .join(" / ");
+    .map((seg) =>
+      seg
+        .replace(/^\[|\]$/g, "")
+        .split(/[-_]+/)
+        .map((w) => (ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
+        .join(" ")
+    )
+    .join(" — ");
+}
+
+function isUsableTitleString(val: string): boolean {
+  return Boolean(val && val.length >= 3 && val.length <= 90 && !val.includes("${") && !/[{}]/.test(val));
+}
+
+function extractTitleHint(content: string, route: string): string {
+  const h1 = content.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
+  if (h1) {
+    const clean = h1[1].replace(/<[^>]+>/g, "").replace(/\{[^}]*\}/g, "").replace(/\s+/g, " ").trim();
+    if (isUsableTitleString(clean)) return clean;
+  }
+  const metaTitle = content.match(/title\s*:\s*['"`]([^'"`]+)['"`]/);
+  if (metaTitle?.[1] && isUsableTitleString(metaTitle[1].trim())) return metaTitle[1].trim();
+  return humanizeSlug(route);
 }
 
 export async function compileLlmsManifest(input: CompileLlmsManifestInput) {
@@ -217,8 +236,10 @@ export async function compileLlmsManifest(input: CompileLlmsManifestInput) {
     : routes.filter((r) => !r.route.includes("[")).map((r) => r.route);
 
   const missingJsonLdRoutes = routes.filter((r) => !r.hasJsonLd).map((r) => r.route);
-  const versionDrift =
-    Boolean(existingLlms && pkgVersion && !existingLlms.includes(pkgVersion));
+  const BOILERPLATE_VERSIONS = new Set(["0.0.0", "0.1.0", "1.0.0"]);
+  const versionDrift = Boolean(
+    existingLlms && pkgVersion && !BOILERPLATE_VERSIONS.has(pkgVersion) && !existingLlms.includes(pkgVersion)
+  );
 
   // 5. Synthesize priority-ordered llms.txt draft
   const topPriorityRoutes = routes.filter((r) => !r.route.includes("[")).slice(0, 12);

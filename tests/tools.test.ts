@@ -201,6 +201,8 @@ describe("EthosTron MCP Tools (Zero-Knowledge Thin Client)", () => {
         "utf8"
       );
       await fs.mkdir(path.join(tmpRoot, "app", "(marketing)", "services"), { recursive: true });
+      await fs.mkdir(path.join(tmpRoot, "app", "debug", "email-previews"), { recursive: true });
+      await fs.mkdir(path.join(tmpRoot, "app", "governance", "glamdring"), { recursive: true });
       await fs.writeFile(
         path.join(tmpRoot, "app", "page.tsx"),
         `export default function Home() { return <main><h1>Demo Home</h1></main>; }`,
@@ -211,6 +213,16 @@ describe("EthosTron MCP Tools (Zero-Knowledge Thin Client)", () => {
         `export default function Services() { return <main><h1>Enterprise Services</h1><script type="application/ld+json">{}</script></main>; }`,
         "utf8"
       );
+      await fs.writeFile(
+        path.join(tmpRoot, "app", "debug", "email-previews", "page.tsx"),
+        `export default function Debug() { return <main><h1>Debug</h1></main>; }`,
+        "utf8"
+      );
+      await fs.writeFile(
+        path.join(tmpRoot, "app", "governance", "glamdring", "page.tsx"),
+        `export const metadata = { title: \`\${PAPER_TITLE} | Demo\` }; export default function Glam() { return <div />; }`,
+        "utf8"
+      );
       await fs.mkdir(path.join(tmpRoot, "public"), { recursive: true });
       await fs.writeFile(path.join(tmpRoot, "public", "llms.txt"), `# demo-site v1.0.0\n- /\n`, "utf8");
 
@@ -219,6 +231,9 @@ describe("EthosTron MCP Tools (Zero-Knowledge Thin Client)", () => {
       expect(res.content[0].text).toContain("version `2.1.0` not cited");
       expect(res.content[0].text).toContain("/services");
       expect(res.content[0].text).toContain("https://demo.example.com/services");
+      expect(res.content[0].text).not.toContain("/debug/email-previews");
+      expect(res.content[0].text).not.toContain("${PAPER_TITLE}");
+      expect(res.content[0].text).toContain("Governance — Glamdring");
     } finally {
       await fs.rm(tmpRoot, { recursive: true, force: true });
     }
