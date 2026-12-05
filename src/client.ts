@@ -175,6 +175,68 @@ export interface RobotsResult {
   code: string;
 }
 
+export interface RouteTelemetryResult {
+  normalizedRoute: string;
+  subscriptionId?: string;
+  subscriptionCompany?: string;
+  domain: string;
+  creditsDeducted: number;
+  remainingCredits: number;
+  metrics: {
+    windowDays: number;
+    metricRowsMatched: number;
+    gscImpressions: number;
+    gscClicks: number;
+    gscCtrPct: number;
+    ga4PageViews: number;
+    ga4Sessions: number;
+    ga4AiReferralSessions: number;
+    ga4Conversions: number;
+    aiReferrersBreakdown: Record<string, number>;
+    topQueries: Array<{ query: string; impressions: number }>;
+    crawlerBotHits: number;
+    crawlerBreakdown: Record<string, number>;
+    crawlerErrorHits: number;
+    zeroClickShiftSuspected: boolean;
+  };
+  openAlerts: Array<{
+    id: string;
+    anomalyType: string;
+    severity: string;
+    title: string;
+    targetUrl: string;
+    occurrenceCount: number;
+    recommendedAction: string;
+    routeMatch: boolean;
+  }>;
+  openRemediations: Array<{
+    id: string;
+    title: string;
+    priority: string;
+    status: string;
+    dynamicPriorityScore: number;
+    recommendedSchema: string;
+    targetUrl: string;
+    routeMatch: boolean;
+  }>;
+}
+
+export interface WorkspaceContextResult {
+  organizationId: string;
+  subscriptionId?: string;
+  companyName: string;
+  domain: string;
+  website: string;
+  plan?: string;
+  latestAuditScore?: number;
+  latestAuditDate?: string;
+  glamdringCompositeScore?: number;
+  glamdringGradeTier?: string;
+  verifiedFacts: string[];
+  openRemediations: RouteTelemetryResult["openRemediations"];
+  openAlerts: RouteTelemetryResult["openAlerts"];
+}
+
 export class EthosTronClient {
   private backendUrl: string;
   private apiKey: string;
@@ -182,6 +244,10 @@ export class EthosTronClient {
   constructor(backendUrl = CONFIG.backendUrl, apiKey = CONFIG.apiKey) {
     this.backendUrl = backendUrl.replace(/\/$/, "");
     this.apiKey = apiKey;
+  }
+
+  hasApiKey(): boolean {
+    return Boolean(this.apiKey && this.apiKey.trim().length > 0);
   }
 
   private getHeaders(): Record<string, string> {
@@ -569,6 +635,132 @@ export class EthosTronClient {
     return {
       framework: data.framework,
       code: data.code,
+    };
+  }
+
+  async getRouteTelemetry(
+    route: string,
+    domain?: string,
+    subscriptionId?: string,
+    windowDays = 30
+  ): Promise<RouteTelemetryResult> {
+    this.ensureApiKey();
+    const params = new URLSearchParams({
+      route: route || "/",
+      window_days: String(windowDays),
+    });
+    if (domain) params.set("domain", domain);
+    if (subscriptionId) params.set("subscription_id", subscriptionId);
+
+    const resp = await fetch(`${this.backendUrl}/api/v1/mcp/telemetry/route?${params.toString()}`, {
+      headers: this.getHeaders(),
+      signal: AbortSignal.timeout(CONFIG.requestTimeoutMs),
+    });
+
+    if (!resp.ok) {
+      const err = await resp.text().catch(() => "Unknown error");
+      throw new Error(`Failed to fetch route telemetry (${resp.status}): ${err}`);
+    }
+
+    const data = (await resp.json()) as any;
+    const m = data.metrics || {};
+    return {
+      normalizedRoute: data.normalized_route || "/",
+      subscriptionId: data.subscription_id,
+      subscriptionCompany: data.subscription_company,
+      domain: data.domain || "",
+      creditsDeducted: data.credits_deducted ?? 0,
+      remainingCredits: data.remaining_credits ?? 0,
+      metrics: {
+        windowDays: m.window_days ?? windowDays,
+        metricRowsMatched: m.metric_rows_matched ?? 0,
+        gscImpressions: m.gsc_impressions ?? 0,
+        gscClicks: m.gsc_clicks ?? 0,
+        gscCtrPct: m.gsc_ctr_pct ?? 0,
+        ga4PageViews: m.ga4_page_views ?? 0,
+        ga4Sessions: m.ga4_sessions ?? 0,
+        ga4AiReferralSessions: m.ga4_ai_referral_sessions ?? 0,
+        ga4Conversions: m.ga4_conversions ?? 0,
+        aiReferrersBreakdown: m.ai_referrers_breakdown || {},
+        topQueries: m.top_queries || [],
+        crawlerBotHits: m.crawler_bot_hits ?? 0,
+        crawlerBreakdown: m.crawler_breakdown || {},
+        crawlerErrorHits: m.crawler_error_hits ?? 0,
+        zeroClickShiftSuspected: Boolean(m.zero_click_shift_suspected),
+      },
+      openAlerts: (data.open_alerts || []).map((a: any) => ({
+        id: String(a.id),
+        anomalyType: a.anomaly_type || "citation_drift",
+        severity: a.severity || "warning",
+        title: a.title || "",
+        targetUrl: a.target_url || "",
+        occurrenceCount: a.occurrence_count ?? 1,
+        recommendedAction: a.recommended_action || "",
+        routeMatch: Boolean(a.route_match),
+      })),
+      openRemediations: (data.open_remediations || []).map((r: any) => ({
+        id: String(r.id),
+        title: r.title || "",
+        priority: r.priority || "medium",
+        status: r.status || "planned",
+        dynamicPriorityScore: r.dynamic_priority_score ?? 75,
+        recommendedSchema: r.recommended_schema || "WebPage",
+        targetUrl: r.target_url || "",
+        routeMatch: Boolean(r.route_match),
+      })),
+    };
+  }
+
+  async getWorkspaceContext(domain?: string, subscriptionId?: string): Promise<WorkspaceContextResult> {
+    this.ensureApiKey();
+    const params = new URLSearchParams();
+    if (domain) params.set("domain", domain);
+    if (subscriptionId) params.set("subscription_id", subscriptionId);
+    const qs = params.toString() ? `?${params.toString()}` : "";
+
+    const resp = await fetch(`${this.backendUrl}/api/v1/mcp/workspace/context${qs}`, {
+      headers: this.getHeaders(),
+      signal: AbortSignal.timeout(CONFIG.requestTimeoutMs),
+    });
+
+    if (!resp.ok) {
+      const err = await resp.text().catch(() => "Unknown error");
+      throw new Error(`Failed to fetch workspace context (${resp.status}): ${err}`);
+    }
+
+    const data = (await resp.json()) as any;
+    return {
+      organizationId: data.organization_id || "",
+      subscriptionId: data.subscription_id,
+      companyName: data.company_name || "",
+      domain: data.domain || "",
+      website: data.website || "",
+      plan: data.plan,
+      latestAuditScore: data.latest_audit_score,
+      latestAuditDate: data.latest_audit_date,
+      glamdringCompositeScore: data.glamdring_composite_score,
+      glamdringGradeTier: data.glamdring_grade_tier,
+      verifiedFacts: data.verified_facts || [],
+      openRemediations: (data.open_remediations || []).map((r: any) => ({
+        id: String(r.id),
+        title: r.title || "",
+        priority: r.priority || "medium",
+        status: r.status || "planned",
+        dynamicPriorityScore: r.dynamic_priority_score ?? 75,
+        recommendedSchema: r.recommended_schema || "WebPage",
+        targetUrl: r.target_url || "",
+        routeMatch: Boolean(r.route_match),
+      })),
+      openAlerts: (data.open_alerts || []).map((a: any) => ({
+        id: String(a.id),
+        anomalyType: a.anomaly_type || "citation_drift",
+        severity: a.severity || "warning",
+        title: a.title || "",
+        targetUrl: a.target_url || "",
+        occurrenceCount: a.occurrence_count ?? 1,
+        recommendedAction: a.recommended_action || "",
+        routeMatch: Boolean(a.route_match),
+      })),
     };
   }
 }

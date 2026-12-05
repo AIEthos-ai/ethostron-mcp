@@ -47,6 +47,14 @@ proc.stdin.write(JSON.stringify({
   params: {},
 }) + "\n");
 
+// 5. List Resources
+proc.stdin.write(JSON.stringify({
+  jsonrpc: "2.0",
+  id: 4,
+  method: "resources/list",
+  params: {},
+}) + "\n");
+
 setTimeout(() => {
   proc.stdin.end();
   const lines = output.trim().split("\n");

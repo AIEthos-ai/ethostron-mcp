@@ -6,12 +6,16 @@
  */
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { CallToolRequestSchema, ListToolsRequestSchema, ListPromptsRequestSchema, GetPromptRequestSchema, ErrorCode, McpError, } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolRequestSchema, ListToolsRequestSchema, ListPromptsRequestSchema, GetPromptRequestSchema, ListResourcesRequestSchema, ReadResourceRequestSchema, ErrorCode, McpError, } from "@modelcontextprotocol/sdk/types.js";
 import { SERVER_NAME, SERVER_VERSION } from "./config.js";
 import { EthosTronClient } from "./client.js";
 import { handleGeoQuickscan, GeoQuickscanInputSchema } from "./tools/geo-quickscan.js";
 import { handlePreviewFix, PreviewFixInputSchema } from "./tools/preview-fix.js";
 import { handleCheckCitations, CheckCitationsInputSchema } from "./tools/check-citations.js";
+import { handleSimulateBotView, SimulateBotViewInputSchema } from "./tools/simulate-bot-view.js";
+import { handleCompileLlmsManifest, CompileLlmsManifestInputSchema } from "./tools/compile-llms-manifest.js";
+import { handleGetRouteTelemetry, RouteTelemetryInputSchema } from "./tools/route-telemetry.js";
+import { ETHOSTRON_RESOURCES, readEthosTronResource } from "./resources/workspace-resources.js";
 import { AuditGeoPrompt } from "./prompts/audit-geo.js";
 import { RemediateGapPrompt } from "./prompts/remediate-gap.js";
 const client = new EthosTronClient();
@@ -22,6 +26,7 @@ const server = new Server({
     capabilities: {
         tools: {},
         prompts: {},
+        resources: {},
     },
 });
 /**
@@ -94,6 +99,55 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
                         },
                     },
                     required: ["brand_name"],
+                },
+            },
+            {
+                name: "aiethos_simulate_bot_view",
+                description: "Local-first 'RAG-Eye' AI Bot X-Ray Simulator. Fetches localhost, staging, or public URLs (or raw HTML) with zero JavaScript execution as GPTBot, PerplexityBot, ClaudeBot, or Google-Extended to expose client-JS blindspots, TTFB, canonical/robots blockers, JSON-LD graphs, and exact Markdown token chunks.",
+                inputSchema: {
+                    type: "object",
+                    properties: {
+                        url: {
+                            type: "string",
+                            description: "Target URL to inspect without executing JS (e.g., 'http://localhost:3000/pricing').",
+                        },
+                        html: {
+                            type: "string",
+                            description: "Optional raw HTML snapshot to parse locally instead of fetching a URL.",
+                        },
+                        bot_agent: {
+                            type: "string",
+                            enum: ["GPTBot", "PerplexityBot", "ClaudeBot", "Google-Extended"],
+                            default: "GPTBot",
+                            description: "Crawler User-Agent to simulate.",
+                        },
+                        compare_rendered_text: {
+                            type: "string",
+                            description: "Optional browser-hydrated plain text to quantify JS blindspot percentage.",
+                        },
+                    },
+                },
+            },
+            {
+                name: "aiethos_compile_llms_manifest",
+                description: "Scans a local web codebase (Next.js App/Pages Router, Astro, static HTML) to inventory public routes, check static JSON-LD & robots directives, flag uncovered routes or version drift in public/llms.txt, and synthesize a tight priority-ordered llms.txt manifest.",
+                inputSchema: {
+                    type: "object",
+                    properties: {
+                        workspace_root: {
+                            type: "string",
+                            description: "Absolute path to local repository root (defaults to cwd).",
+                        },
+                        base_url: {
+                            type: "string",
+                            description: "Canonical production URL (inferred from package.json homepage if omitted).",
+                        },
+                        write_file: {
+                            type: "boolean",
+                            default: false,
+                            description: "Write synthesized manifest directly to public/llms.txt (default false returns preview).",
+                        },
+                    },
                 },
             },
             // --- Paid In-IDE Remediation Suite (Requires AIETHOS_API_KEY) ---
@@ -274,6 +328,36 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
                     },
                 },
             },
+            {
+                name: "aiethos_get_route_telemetry",
+                description: "[PAID TIER — Included, 0 credits] Connects an active IDE file path or route (e.g., 'app/compare/aiethos-vs-scrunch/page.tsx' or '/evidence') directly to BigQuery-synced GSC impressions/CTR, GA4 AI referral sessions and conversions, edge crawler hits, Drift Sentinel alerts (with occurrence count), and prioritized open remediations.",
+                inputSchema: {
+                    type: "object",
+                    properties: {
+                        route: {
+                            type: "string",
+                            description: "Target URL or route path (e.g., '/services', '/evidence').",
+                        },
+                        file_path: {
+                            type: "string",
+                            description: "Local repo file path (e.g., 'app/services/page.tsx'); auto-normalized to a site route.",
+                        },
+                        domain: {
+                            type: "string",
+                            description: "Optional subscription domain filter.",
+                        },
+                        subscription_id: {
+                            type: "string",
+                            description: "Optional subscription account UUID.",
+                        },
+                        window_days: {
+                            type: "integer",
+                            default: 30,
+                            description: "Telemetry lookback window in days (1–90, default 30).",
+                        },
+                    },
+                },
+            },
         ],
     };
 });
@@ -296,6 +380,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             case "aiethos_check_llm_citations": {
                 const parsed = CheckCitationsInputSchema.parse(args);
                 return await handleCheckCitations(parsed, client);
+            }
+            case "aiethos_simulate_bot_view": {
+                const parsed = SimulateBotViewInputSchema.parse(args);
+                return await handleSimulateBotView(parsed);
+            }
+            case "aiethos_compile_llms_manifest": {
+                const parsed = CompileLlmsManifestInputSchema.parse(args);
+                return await handleCompileLlmsManifest(parsed);
             }
             // Paid In-IDE Remediation Tools
             case "aiethos_list_remediations": {
@@ -488,6 +580,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                     ],
                 };
             }
+            case "aiethos_get_route_telemetry": {
+                const parsed = RouteTelemetryInputSchema.parse(args || {});
+                return await handleGetRouteTelemetry(parsed, client);
+            }
             default:
                 throw new McpError(ErrorCode.MethodNotFound, `Unknown tool: ${name}`);
         }
@@ -538,6 +634,23 @@ server.setRequestHandler(GetPromptRequestSchema, async (request) => {
             return RemediateGapPrompt.handler(args);
         default:
             throw new McpError(ErrorCode.MethodNotFound, `Unknown prompt template: ${name}`);
+    }
+});
+/**
+ * 4b. Register & Read MCP Resources (aiethos://...)
+ */
+server.setRequestHandler(ListResourcesRequestSchema, async () => {
+    return {
+        resources: ETHOSTRON_RESOURCES,
+    };
+});
+server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
+    try {
+        return await readEthosTronResource(request.params.uri, client);
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        throw new McpError(ErrorCode.InvalidParams, message);
     }
 });
 /**

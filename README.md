@@ -259,6 +259,12 @@ Checks public prompt benchmarks to determine whether a brand is actively cited a
 "Check AI citation share for Datadog in Cloud Observability using aiethos_check_llm_citations"
 ```
 
+### 4. `aiethos_simulate_bot_view` *(Free / Local-First)*
+"RAG-Eye" Bot X-Ray Simulator: Fetches `http://localhost:3000`, staging, or public URLs (or parses raw `html`) **with zero JavaScript execution** as `GPTBot`, `PerplexityBot`, `ClaudeBot`, or `Google-Extended`. Reveals client-JS blindspots, TTFB latency, canonical/`noindex` blockers, static JSON-LD `@graph` types, and chunked Markdown tokens.
+
+### 5. `aiethos_compile_llms_manifest` *(Free / Local-First)*
+Scans a local codebase (Next.js App/Pages Router, Astro, static HTML) to map public routes, inspect JSON-LD & AI crawler policy hints, report uncovered routes or `package.json` version drift against existing `public/llms.txt`, and synthesize a priority-ordered `llms.txt` preview (writes only when `write_file: true`).
+
 ---
 
 ## ⚡ Active In-IDE Remediation Suite (Paid Subscribers)
@@ -300,6 +306,19 @@ Triggers an on-demand multi-LLM citation audit across ChatGPT Search, Claude, Ge
 
 ### 12. `aiethos_generate_robots_config`
 Generates an optimized Next.js `app/robots.ts` or static `public/robots.txt` ensuring that AI search crawlers (`GPTBot`, `PerplexityBot`, `ClaudeBot`, `Google-Extended`) have explicit indexation permissions.
+
+### 13. `aiethos_get_route_telemetry` *(Included on Paid Plans — 0 credits)*
+Connects an active IDE file path (e.g., `app/compare/aiethos-vs-scrunch/page.tsx`) or site route directly to BigQuery-synced GSC impressions/CTR, GA4 AI referral sessions & conversions (`chatgpt.com`, `perplexity.ai`, `gemini.google.com`, `claude.ai`), edge crawler hits, deduplicated Drift Sentinel alerts (`occurrence_count`), and prioritized open remediations.
+
+---
+
+## 🔗 MCP Resources (`aiethos://...`)
+
+EthosTron Live exposes read-only context resources directly to MCP-compatible IDEs:
+- `aiethos://rules/geo-inverted-pyramid` *(Free / Static Markdown)* — 45–65w Inverted Pyramid rules, zero-deictic extractability, JSON-LD `@id`/`sameAs` requirements, and Glamdring WP-02 weights.
+- `aiethos://workspace/canonical-facts` *(Paid Tier)* — Canonical entity identity, audit readiness score, Glamdring score, and verified facts.
+- `aiethos://workspace/open-remediations` *(Paid Tier)* — Top open prioritized remediation items.
+- `aiethos://workspace/drift-alerts` *(Paid Tier)* — Active Drift Sentinel alerts sorted by `occurrence_count`.
 
 ---
 

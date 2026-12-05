@@ -160,10 +160,74 @@ export interface RobotsResult {
     framework: string;
     code: string;
 }
+export interface RouteTelemetryResult {
+    normalizedRoute: string;
+    subscriptionId?: string;
+    subscriptionCompany?: string;
+    domain: string;
+    creditsDeducted: number;
+    remainingCredits: number;
+    metrics: {
+        windowDays: number;
+        metricRowsMatched: number;
+        gscImpressions: number;
+        gscClicks: number;
+        gscCtrPct: number;
+        ga4PageViews: number;
+        ga4Sessions: number;
+        ga4AiReferralSessions: number;
+        ga4Conversions: number;
+        aiReferrersBreakdown: Record<string, number>;
+        topQueries: Array<{
+            query: string;
+            impressions: number;
+        }>;
+        crawlerBotHits: number;
+        crawlerBreakdown: Record<string, number>;
+        crawlerErrorHits: number;
+        zeroClickShiftSuspected: boolean;
+    };
+    openAlerts: Array<{
+        id: string;
+        anomalyType: string;
+        severity: string;
+        title: string;
+        targetUrl: string;
+        occurrenceCount: number;
+        recommendedAction: string;
+        routeMatch: boolean;
+    }>;
+    openRemediations: Array<{
+        id: string;
+        title: string;
+        priority: string;
+        status: string;
+        dynamicPriorityScore: number;
+        recommendedSchema: string;
+        targetUrl: string;
+        routeMatch: boolean;
+    }>;
+}
+export interface WorkspaceContextResult {
+    organizationId: string;
+    subscriptionId?: string;
+    companyName: string;
+    domain: string;
+    website: string;
+    plan?: string;
+    latestAuditScore?: number;
+    latestAuditDate?: string;
+    glamdringCompositeScore?: number;
+    glamdringGradeTier?: string;
+    verifiedFacts: string[];
+    openRemediations: RouteTelemetryResult["openRemediations"];
+    openAlerts: RouteTelemetryResult["openAlerts"];
+}
 export declare class EthosTronClient {
     private backendUrl;
     private apiKey;
     constructor(backendUrl?: string, apiKey?: string);
+    hasApiKey(): boolean;
     private getHeaders;
     private ensureApiKey;
     geoQuickscan(targetUrl: string, brandName?: string): Promise<GeoQuickscanResult>;
@@ -178,4 +242,6 @@ export declare class EthosTronClient {
     listPrompts(limit?: number, domain?: string, subscriptionId?: string): Promise<PromptItem[]>;
     runPromptAudit(promptIds?: string[], customQuery?: string, domain?: string, subscriptionId?: string): Promise<PromptAuditResult>;
     generateRobotsConfig(framework?: string): Promise<RobotsResult>;
+    getRouteTelemetry(route: string, domain?: string, subscriptionId?: string, windowDays?: number): Promise<RouteTelemetryResult>;
+    getWorkspaceContext(domain?: string, subscriptionId?: string): Promise<WorkspaceContextResult>;
 }
